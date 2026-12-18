@@ -7,3 +7,5 @@ Pending: all six phases and external validation.
 2. Implement attendance, predictions and private task state. Academic database and calculation checks passed. Communication through release checks pending.
 
 3. Add subject conversations, moderation and scoped official notices. Mute, retained academic access and notice visibility passed. Realtime transport and remaining phases pending.
+
+4. Schedule alerts and add timetable, materials, push worker and Storage policies. SQL deduplication and file visibility passed. Hosted services, interface and release validation pending.

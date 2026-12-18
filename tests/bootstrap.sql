@@ -5,3 +5,4 @@ create function auth.uid() returns uuid language sql stable as $$ select current
 grant usage on schema auth to authenticated;
 insert into auth.users select ('00000000-0000-0000-0000-00000000000'||i)::uuid,'user'||i||'@example.test',now() from generate_series(1,6)i;
 create role anon;
+create role service_role;

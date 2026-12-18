@@ -10,3 +10,6 @@ insert into records(session,student,status) select id,i,case when current_date-d
 insert into tasks(subject,title,body,due,priority) values(1,'Binary search trees','Implement insertion and traversal. Include complexity notes.',now()+interval '3 hours','High'),(2,'Matrix transformations','Complete problems 1–8.',now()+interval '2 days','Normal'),(3,'Network protocol analysis','Compare TCP and UDP.',now()+interval '4 days','Normal');
 insert into messages(subject,author,body,announcement) values(1,2,'I’ve added traversal examples for our next lab. Please bring your laptop.',true),(2,4,'Are we covering eigenvectors this week?',false);
 insert into notices(org,author,title,body,pinned) values(1,3,'Mid-semester exam schedule released','Check your timetable for exam dates and room assignments. Bring your campus ID.',true);
+insert into events(subject,teacher,room,start_at,end_at,kind) select i,2,(array['Lab 04','Room 212','Room 108','Studio B'])[i],date_trunc('hour',now())+i*interval '1 hour',date_trunc('hour',now())+i*interval '1 hour'+interval '50 minutes','Lecture' from generate_series(1,4)i;
+insert into materials(subject,title,chapter,topic,link) values(1,'Array reference','01','Collections','https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array');
+select deliver();
