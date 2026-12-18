@@ -3,3 +3,5 @@ Plan: Next.js App Router and a responsive client backed by Supabase Auth, Postgr
 Sequence: identity and tenancy → academic records → communication → resources and delivery → interface → release checks.
 Pending: all six phases and external validation.
 1. SQL identity, admin approval, membership, suspension and read policies passed simulated identity and isolation checks. Hosted login and UI pending.
+
+2. Implement attendance, predictions and private task state. Academic database and calculation checks passed. Communication through release checks pending.

@@ -5,3 +5,6 @@ insert into members(account,org,name,role) select id,case when email='user5@exam
 insert into subjects(section,name) values(6,'Data Structures'),(6,'Linear Algebra'),(6,'Computer Networks'),(6,'Design Systems'),(2,'Physics');
 insert into roster(subject,member) select a,b from generate_series(1,4)a,generate_series(1,4)b where b<>3;
 insert into roster(subject,member) values(5,5);
+insert into sessions(subject,day) select s,current_date-d from generate_series(1,4)s,generate_series(1,20)d;
+insert into records(session,student,status) select id,i,case when current_date-day <= (array[18,14,17,19])[subject] then 'Present' else 'Absent' end from sessions,unnest(array[1,4])i;
+insert into tasks(subject,title,body,due,priority) values(1,'Binary search trees','Implement insertion and traversal. Include complexity notes.',now()+interval '3 hours','High'),(2,'Matrix transformations','Complete problems 1–8.',now()+interval '2 days','Normal'),(3,'Network protocol analysis','Compare TCP and UDP.',now()+interval '4 days','Normal');
