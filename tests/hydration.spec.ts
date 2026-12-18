@@ -9,6 +9,23 @@ async function visit(page: Page, mismatch: boolean) {
   });
   await page.addInitScript((mismatch) => {
     const marked = new WeakSet<Element>();
+    const reapplied = new WeakSet<Element>();
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        if (
+          target instanceof HTMLDivElement &&
+          !target.hasAttribute("bis_skin_checked") &&
+          !reapplied.has(target)
+        ) {
+          reapplied.add(target);
+          target.setAttribute("bis_skin_checked", "1");
+        }
+      }
+    }).observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["bis_skin_checked"],
+    });
     const inject = () => {
       for (const el of document.querySelectorAll(
         "html, body, div[hidden], .logo",

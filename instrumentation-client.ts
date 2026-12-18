@@ -3,6 +3,9 @@
 const processed = /^__processed_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}__$/;
 const saved = new Map<Element, Map<string, string>>();
 
+// Some extensions rescan divs after each DOM change. Limit retries within
+// one event-loop turn so opposing mutation observers cannot starve React.
+const retries = new WeakMap<Element, number>();
 function park(element: Element) {
   const previous = saved.get(element);
   const marked =
@@ -23,8 +26,13 @@ function park(element: Element) {
     )
       continue;
 
-    // Don't fight an extension that continuously reasserts a marker.
-    if (previous?.has(name)) continue;
+    if (previous?.has(name)) {
+      if (name !== "bis_skin_checked") continue;
+      const count = retries.get(element) ?? 0;
+      if (count >= 4) continue;
+      if (count === 0) window.setTimeout(() => retries.delete(element), 0);
+      retries.set(element, count + 1);
+    }
     const attributes = saved.get(element) ?? new Map<string, string>();
     attributes.set(name, value);
     saved.set(element, attributes);
