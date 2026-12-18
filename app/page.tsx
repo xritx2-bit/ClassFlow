@@ -237,6 +237,7 @@ export default function Page() {
       }
   }, [user, key]);
   useEffect(() => {
+    window.dispatchEvent(new Event("classflow:hydrated"));
     theme(localStorage.theme === "dark");
     net(navigator.onLine);
     const sync = () => net(navigator.onLine),
