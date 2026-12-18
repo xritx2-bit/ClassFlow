@@ -11,3 +11,7 @@ Pending: all six phases and external validation.
 4. Schedule alerts and add timetable, materials, push worker and Storage policies. SQL deduplication and file visibility passed. Hosted services, interface and release validation pending.
 
 5. Build role dashboards, Supabase client, development adapter and installable shell. Type checking and Playwright navigation passed. Release checks and docs pending.
+
+6. Final local checks passed on 18 December 2026. Added database constraints, approval and suspension coverage, an offline timetable, browser workflow tests, a production endpoint smoke test and setup documentation. See REVIEW.md for specific results, staging requirements, security gaps, scaling work and product limitations.
+
+Current status: ready for local fictional-data evaluation. Hosted verification and release approval remain open.
