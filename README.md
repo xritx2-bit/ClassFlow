@@ -5,6 +5,8 @@ ClassFlow is a Next.js classroom application with a PostgreSQL backend. This is 
 
 See [staging setup and verification](STAGING.md) before configuring a hosted environment.
 
+![ClassFlow student dashboard with fictional data](docs/dashboard.png)
+
 ## Local evaluation
 Use Node 24 and npm 11. From the folder containing package.json run
 
@@ -51,7 +53,7 @@ Set NEXT_PUBLIC_VAPID_KEY to the public key, VAPID_PRIVATE_KEY to its matching p
 The scheduler calls GET /api/cron with an Authorization header containing Bearer followed by a space and CRON_SECRET. Schedule this every five minutes on a service that supports that cadence. The included vercel.json requests that interval. Verify scheduling entitlement before enabling it. Do not purchase anything automatically. Without a private VAPID key the route still generates in-app alerts. Test with a near deadline, call the job twice, and verify a single row per recipient and reminder stage. Check scheduler logs and monitor unsent alerts. Store secrets only in protected server environments. Never expose the cron endpoint secret in a browser.
 
 ## Deployment preparation
-The local main branch has phase commits. No remote or deployment has been created. With permission, create a private GitHub repository, add the approved remote, and push main. Import that repository into Vercel as Next.js. Use this folder as the root, Node 24, npm ci and npm run build. Set secrets separately for each environment. Use distinct staging and production Supabase projects. Restrict preview access and update Auth URLs before inviting testers. Verify the production demo endpoint rejects requests, verify cron authorization and perform the staging checks in REVIEW.md. Keep deployment private until an authorized release decision.
+The source lives in the private [ClassFlow repository](https://github.com/xritx2-bit/ClassFlow). With release approval, import it into Vercel as a Next.js project. Use this folder as the root, Node 24, npm ci and npm run build. Set secrets separately for each environment. Use distinct staging and production Supabase projects. Restrict preview access and update Auth URLs before inviting testers. Verify the production demo endpoint rejects requests, verify cron authorization and perform the staging checks in REVIEW.md. Keep deployment private until an authorized release decision.
 
 ## Verification
 Use an unconfigured demo checkout and stop any running Next development process in this folder before Playwright. The browser suite starts its own server on port 3100 with an in-memory fixture and requires Google Chrome.
