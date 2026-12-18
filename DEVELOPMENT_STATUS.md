@@ -5,3 +5,5 @@ Pending: all six phases and external validation.
 1. SQL identity, admin approval, membership, suspension and read policies passed simulated identity and isolation checks. Hosted login and UI pending.
 
 2. Implement attendance, predictions and private task state. Academic database and calculation checks passed. Communication through release checks pending.
+
+3. Add subject conversations, moderation and scoped official notices. Mute, retained academic access and notice visibility passed. Realtime transport and remaining phases pending.
