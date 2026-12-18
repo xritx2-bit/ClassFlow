@@ -39,8 +39,8 @@ import {
   Plus,
 } from "lucide-react";
 import { Button as B } from "../components/ui/button";
-import { client, local, request, Data, Row } from "../lib/data";
-import { stats } from "../lib/stats.mjs";
+import { client, local, request, report, Screen, Data, Row } from "../lib/data";
+import { fromCounts } from "../lib/stats.mjs";
 const pages = [
   "Home",
   "Attendance",
@@ -156,9 +156,17 @@ function panel(title: string, content: ReactNode, more?: () => void) {
     </section>
   );
 }
+import dynamic from "next/dynamic";
+const Access = dynamic(() => import("../components/access"));
 export default function Page() {
   const [user, setUser] = useState(0),
-    [db, setDb] = useState<{ id: number; data: Data }>(),
+    [gate, setGate] = useState<{ state: string; code?: string }>(),
+    [db, setDb] = useState<{
+      id: number;
+      data: Data;
+      screen: Screen;
+      more: boolean;
+    }>(),
     [err, error] = useState(""),
     [busy, wait] = useState(false),
     [page, go] = useState(0),
@@ -181,19 +189,53 @@ export default function Page() {
     [edit, editEvent] = useState<Row>(),
     [markDay, markDate] = useState(""),
     [slot, setSlot] = useState(1);
+  const [offset, setOffset] = useState(0);
+  const [personFilter, findPerson] = useState(""),
+    [peopleOffset, peoplePage] = useState(0);
+
+  const [termSearch, setTermSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setTermSearch(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
   const epoch = useRef(0);
+  const identity = useRef<string | undefined>(undefined);
+  const key = JSON.stringify({
+    tab: filter,
+    start: new Date(new Date(now).setHours(0, 0, 0, 0)).toISOString(),
+    end: new Date(new Date(now).setHours(24, 0, 0, 0)).toISOString(),
+    page,
+    subject,
+    offset,
+    day: markDay || day(now),
+    slot,
+    month: month ? month + "-01" : null,
+    semester,
+    search: termSearch,
+  });
+
   const load = useCallback(async () => {
     const seq = ++epoch.current;
     if (user)
       try {
-        const snapshot = await request(user);
-        if (seq === epoch.current) setDb(snapshot);
+        const snapshot = await request(
+          user,
+          undefined,
+          undefined,
+          undefined,
+          JSON.parse(key),
+        );
+        if (seq === epoch.current) {
+          setGate(snapshot.gate);
+          setDb(snapshot.gate ? undefined : snapshot);
+          if (snapshot.gate) localStorage.removeItem("classTimes");
+        }
       } catch (e) {
         if (seq !== epoch.current) return;
         error((e as Error).message);
         setDb(undefined);
       }
-  }, [user]);
+  }, [user, key]);
   useEffect(() => {
     theme(localStorage.theme === "dark");
     net(navigator.onLine);
@@ -209,9 +251,22 @@ export default function Page() {
       navigator.serviceWorker.register("/sw.js");
     if (local) setUser(Number(sessionStorage.demo) || 0);
     const sub = client?.auth.onAuthStateChange((event, session) => {
+      if (identity.current !== session?.user.id) {
+        if (identity.current && session) {
+          location.reload();
+          return;
+        }
+        epoch.current++;
+        setDb(undefined);
+        setGate(undefined);
+        if (identity.current) localStorage.removeItem("classTimes");
+        identity.current = session?.user.id;
+        setUser(0);
+      }
       if (event === "PASSWORD_RECOVERY") mode("New password");
       setUser(session ? 1 : 0);
       if (!session) {
+        setGate(undefined);
         epoch.current++;
         localStorage.removeItem("classTimes");
         setDb(undefined);
@@ -253,6 +308,7 @@ export default function Page() {
   }, [user, load, online]);
   function nav(i: number) {
     go(i);
+    setOffset(0);
     toggle(false);
     query("");
     respond(0);
@@ -272,11 +328,34 @@ export default function Page() {
     }
   }
   function logout() {
+    setGate(undefined);
     epoch.current++;
     localStorage.removeItem("classTimes");
     change("Active");
     sessionStorage.removeItem("demo");
-    client?.auth.signOut();
+    if (client)
+      void (async () => {
+        try {
+          const device = await (
+            await navigator.serviceWorker?.getRegistration()
+          )?.pushManager?.getSubscription();
+          if (device) {
+            try {
+              await client.rpc("unregister_device", {
+                address: device.endpoint,
+              });
+            } finally {
+              await device.unsubscribe();
+            }
+          }
+        } finally {
+          await client.auth.signOut({ scope: "local" });
+        }
+      })().catch(() =>
+        error(
+          "Could not finish device cleanup. Check your browser permissions.",
+        ),
+      );
     setUser(0);
     setDb(undefined);
     nav(0);
@@ -306,7 +385,11 @@ export default function Page() {
           {toast}
           {user && auth !== "New password" ? (
             <>
-              <div className="skeleton" />
+              {gate ? (
+                <Access {...gate} retry={load} />
+              ) : (
+                <div className="skeleton" />
+              )}
               <B variant="outline" onClick={logout}>
                 Sign out
               </B>
@@ -388,12 +471,13 @@ export default function Page() {
   const subjects = d.subjects.slice().reverse(),
     s = subjects.find((x) => x.id === subject)?.id || subjects[0]?.id,
     g = subjects.find((x) => x.id === s);
-  const who = (i: number) =>
-      d.members.find((x) => x.id === i)?.name || "Member",
-    sub = (i: number) => subjects.find((x) => x.id === i)?.name,
-    roster = students.filter((x) =>
-      d.roster.some((y) => y.subject === s && y.member === x.id),
+  const names = new Map(d.members.map((x) => [x.id, x.name])),
+    enrolled = new Set(
+      d.roster.filter((x) => x.subject === s).map((x) => x.member),
     );
+  const who = (i: number) => names.get(i) || "Member",
+    sub = (i: number) => subjects.find((x) => x.id === i)?.name,
+    roster = students.filter((x) => enrolled.has(x.id));
   const today = day(now),
     target = org.threshold,
     unread = d.alerts.filter((x) => !x.seen),
@@ -405,9 +489,8 @@ export default function Page() {
       .slice()
       .sort((x, y) => Date.parse(x.due) - Date.parse(y.due)),
     active = tasks.filter((x) => !done(x.id) && !sent(x.id)),
-    pinned = tasks.filter(
-      (x) => done(x.id) && !sent(x.id) && Date.parse(x.due) > now,
-    );
+    pinned: Row[] = d.pinned || [],
+    counts = d.counts?.[0];
   const events = d.events
       .slice()
       .sort((x, y) => Date.parse(x.start_at) - Date.parse(y.start_at)),
@@ -415,23 +498,42 @@ export default function Page() {
     next = events.find(
       (x) => Date.parse(x.start_at) > now && x.kind !== "Cancelled",
     );
-  const sessions = new Map(d.sessions.map((x) => [x.id, x])),
-    records = d.records.map(
-      (x) =>
-        ({
-          ...x,
-          day: sessions.get(x.session)?.day.slice(0, 10),
-          subject: sessions.get(x.session)?.subject,
-        }) as Row,
-    );
+  const records: Row[] = (d.totals || []).filter((x) => x.subject != null);
+  const studentStats = new Map(
+    (d.totals || [])
+      .filter((x) => x.student != null)
+      .map((x) => [x.student, x]),
+  );
   const calc = (rows: Row[]) =>
-    stats(
-      rows.map((x) => x.status),
+    fromCounts(
+      rows.reduce((a, r) => a + r.attended, 0),
+      rows.reduce((a, r) => a + r.conducted, 0),
       target,
-      org.late_counts,
       attend,
       skip,
     );
+  const pager =
+    offset > 0 || db.more ? (
+      <div className="tabs">
+        <B
+          variant="outline"
+          disabled={!offset}
+          onClick={() =>
+            setOffset(Math.max(0, offset - (page === 2 ? 20 : 50)))
+          }
+        >
+          Newer
+        </B>
+        <span>Page {1 + offset / (page === 2 ? 20 : 50)}</span>
+        <B
+          variant="outline"
+          disabled={!db.more}
+          onClick={() => setOffset(offset + (page === 2 ? 20 : 50))}
+        >
+          Older
+        </B>
+      </div>
+    ) : null;
   const total = calc(records),
     color = (v: number | null) =>
       v == null
@@ -452,14 +554,13 @@ export default function Page() {
     }
     return !semester;
   }
-  const filtered = records.filter(
-    (x) => x.day?.startsWith(month) && belongs(x.subject),
-  );
+  const filtered = records;
   const selector = (
     <select
       aria-label="Subject"
       value={s}
       onChange={(e) => {
+        setOffset(0);
         pick(+e.target.value);
         respond(0);
         editEvent(undefined);
@@ -523,6 +624,8 @@ export default function Page() {
       e.preventDefault();
       const el = e.currentTarget;
       action(async () => {
+        if (a === "mark" && JSON.stringify(db?.screen) !== key)
+          throw Error("Wait for the selected register to load.");
         const p: Row = { ...extra };
         for (const [k, v] of new FormData(el)) {
           if (typeof v === "string" && v.trim()) p[k] = v.trim();
@@ -533,6 +636,17 @@ export default function Page() {
           p[box.name] = box.checked;
         for (const k of ["publish", "due", "expires", "start_at", "end_at"])
           if (p[k]) p[k] = new Date(p[k]).toISOString();
+        if (
+          p.logo &&
+          (!process.env.NEXT_PUBLIC_SUPABASE_URL ||
+            !p.logo.startsWith(
+              process.env.NEXT_PUBLIC_SUPABASE_URL +
+                "/storage/v1/object/public/",
+            ))
+        )
+          throw Error(
+            "Use a public logo in the institution’s own Supabase Storage project.",
+          );
         const upload = new FormData(el).get("attachment") as File | null;
         if (upload?.size && client) {
           const ext = upload.name.split(".").pop()?.toLowerCase();
@@ -542,26 +656,35 @@ export default function Page() {
             upload.size > 10485760
           )
             throw Error("Use a PDF, DOCX, PPTX, PNG or JPG under 10 MB.");
-          p.file =
-            id +
-            "/" +
-            (
-              {
-                task: "tasks",
-                post: "messages",
-                material: "materials",
-                submit: "submissions",
-                notice: "notices",
-              } as Row
-            )[a] +
-            "/" +
-            crypto.randomUUID() +
-            "." +
-            ext;
-          const r = await client.storage
-            .from("academic")
-            .upload(p.file, upload);
+          const kind = (
+            {
+              task: "tasks",
+              post: "messages",
+              material: "materials",
+              submit: "submissions",
+              notice: "notices",
+            } as Row
+          )[a];
+          const { data: path } = await client
+            .rpc("reserve_upload", { kind, ext })
+            .throwOnError();
+          const r = await client.storage.from("academic").upload(path, upload);
           if (r.error) throw r.error;
+          const token = (await client.auth.getSession()).data.session
+            ?.access_token;
+          const response = await fetch("/api/scan", {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + token,
+              "Content-Type": "text/plain",
+            },
+            body: path,
+          });
+          if (!response.ok)
+            throw Error(
+              "File not approved. Check the format or ask staff about scanner availability.",
+            );
+          p.file = path;
         }
         if (a === "preferences") {
           p.hours = [24, 3, 1].filter((h) => p["h" + h]);
@@ -584,7 +707,11 @@ export default function Page() {
           p.rows = Object.fromEntries(
             roster.map((x) => [x.id, p["student" + x.id]]),
           );
-        await save(a, p);
+        if (a === "zone") {
+          if (local) await request(user, "set_zone", a, p);
+          else await client!.rpc("set_zone", { zone: p.zone }).throwOnError();
+          await load();
+        } else await save(a, p);
         if (a === "post") respond(0);
         if (a === "event") editEvent(undefined);
         if (
@@ -601,7 +728,15 @@ export default function Page() {
     const inner = (
       <form onSubmit={submit}>
         {content}
-        <B disabled={busy || !online}>{title}</B>
+        <B
+          disabled={
+            busy ||
+            !online ||
+            (a === "mark" && JSON.stringify(db?.screen) !== key)
+          }
+        >
+          {title}
+        </B>
       </form>
     );
     return open ? (
@@ -829,13 +964,10 @@ export default function Page() {
           x.key.startsWith("task" + t.id + ":") && !sent(t.id) && !done(t.id),
       ),
   );
-  const shortages = students.filter((x) => {
-    const r = calc(
-      (page === 1 ? filtered : records).filter((y) => y.student === x.id),
-    );
-    return r.need > 0;
-  });
-  const reviews = d.submissions.filter((x) => !grade(x.id));
+  const personal = (i: number) =>
+    calc(studentStats.has(i) ? [studentStats.get(i)!] : []);
+  const shortages = students.filter((x) => personal(x.id).need > 0);
+
   const summary = staff ? (
     <div className="metrics">
       {[
@@ -862,8 +994,8 @@ export default function Page() {
               [subjects.length, "Subjects", 8],
             ]
           : []),
-        [tasks.length, "Assignments", 2],
-        [reviews.length, "To grade", 2],
+        [counts?.all ?? 0, "Assignments", 2],
+        [counts?.pending ?? 0, "To grade", 2],
       ].map(([n, t, i]) => (
         <button key={t} onClick={() => nav(+i)}>
           <small>{t}</small>
@@ -1051,15 +1183,21 @@ export default function Page() {
         x.day.slice(0, 10) === (markDay || today) &&
         x.slot === slot,
     );
-    function csv() {
+    async function csv() {
+      const rows: Row[] = [];
+      for (;;) {
+        const { history } = await report(user, {
+          ...db!.screen,
+          view: "export",
+          offset: rows.length,
+        });
+        rows.push(...history);
+        if (history.length < 500) break;
+      }
+
       const out = [
         ["Student", "Subject", "Date", "Status"],
-        ...filtered.map((x) => [
-          who(x.student),
-          sub(x.subject),
-          x.day,
-          x.status,
-        ]),
+        ...rows.map((x) => [who(x.student), sub(x.subject), x.day, x.status]),
       ];
       const a = document.createElement("a");
       a.href = URL.createObjectURL(
@@ -1114,7 +1252,17 @@ export default function Page() {
                   />
                 </label>
               </div>
-              <div key={s + ":" + slot + markDay + current?.id}>
+              <div
+                key={
+                  s +
+                  ":" +
+                  slot +
+                  markDay +
+                  current?.id +
+                  ":" +
+                  current?.revision
+                }
+              >
                 {roster.length
                   ? form(
                       "mark",
@@ -1137,7 +1285,7 @@ export default function Page() {
                               "student" + x.id,
                               x.name,
                               types,
-                              records.find(
+                              d.register?.find(
                                 (r) =>
                                   r.student === x.id &&
                                   r.session === current?.id,
@@ -1146,7 +1294,11 @@ export default function Page() {
                           </div>
                         ))}
                       </>,
-                      { day: markDay || today, slot },
+                      {
+                        day: markDay || today,
+                        slot,
+                        revision: current?.revision ?? 0,
+                      },
                       true,
                     )
                   : empty("No students assigned")}
@@ -1156,7 +1308,7 @@ export default function Page() {
         <section>
           <header>
             <h2>Attendance report</h2>
-            {staff && <B onClick={csv}>Export CSV</B>}
+            {staff && <B onClick={() => action(csv)}>Export CSV</B>}
           </header>
           <div className="flex flex-wrap gap-3">
             <label>
@@ -1164,12 +1316,15 @@ export default function Page() {
               <input
                 type="month"
                 value={month}
-                onChange={(e) => period(e.target.value)}
+                onChange={(e) => (setOffset(0), period(e.target.value))}
               />
             </label>
             <label>
               Semester
-              <select value={semester} onChange={(e) => term(+e.target.value)}>
+              <select
+                value={semester}
+                onChange={(e) => (setOffset(0), term(+e.target.value))}
+              >
                 <option value={0}>All semesters</option>
                 {d.units
                   .filter((x) => x.kind === "Semester")
@@ -1217,8 +1372,7 @@ export default function Page() {
               <h3>Below target</h3>
               {shortages.map((x) => (
                 <p key={x.id}>
-                  {x.name} ·{" "}
-                  {pct(calc(filtered.filter((y) => y.student === x.id)).pct)}
+                  {x.name} · {pct(personal(x.id).pct)}
                 </p>
               ))}
             </>
@@ -1228,7 +1382,7 @@ export default function Page() {
           "Correction requests",
           d.corrections.length
             ? d.corrections.map((x) => {
-                const r = records.find((y) => y.id === x.record);
+                const r = x;
                 return (
                   <article key={x.id}>
                     {who(r?.student)} · {sub(r?.subject)} · {r?.day} ·{" "}
@@ -1256,8 +1410,8 @@ export default function Page() {
         )}
         {panel(
           "History",
-          filtered.length
-            ? filtered
+          d.history?.length
+            ? d.history
                 .slice()
                 .sort((a, b) => b.day.localeCompare(a.day))
                 .map((x) => (
@@ -1266,8 +1420,7 @@ export default function Page() {
                       {sub(x.subject)} · {x.status}
                     </strong>
                     <small>
-                      {x.day} · {who(x.student)} · Period{" "}
-                      {sessions.get(x.session)?.slot}
+                      {x.day} · {who(x.student)} · Period {x.slot}
                     </small>
                     {!staff &&
                       form(
@@ -1295,27 +1448,7 @@ export default function Page() {
           "Submitted",
           "Graded",
         ];
-    const list = tasks.filter((x) => {
-      const y = sent(x.id);
-      switch (filter) {
-        case "To grade":
-          return reviews.some((r) => r.task === x.id);
-        case "Today":
-          return day(x.due) === today && !y;
-        case "Overdue":
-          return Date.parse(x.due) < now && !y;
-        case "Upcoming":
-          return day(x.due) > today && !y;
-        case "Completed":
-          return done(x.id);
-        case "Submitted":
-          return y && !grade(y.id);
-        case "Graded":
-          return grade(y?.id);
-        default:
-          return active.includes(x);
-      }
-    });
+    const list = tasks;
     return (
       <>
         {staff && g && (
@@ -1344,7 +1477,10 @@ export default function Page() {
               <B
                 variant={filter === x ? "default" : "ghost"}
                 key={x}
-                onClick={() => change(x)}
+                onClick={() => {
+                  setOffset(0);
+                  change(x);
+                }}
               >
                 {x}
               </B>
@@ -1359,8 +1495,7 @@ export default function Page() {
     );
   }
   function groups() {
-    const msgs = d.messages.filter((x) => x.subject === s && !x.removed),
-      seen = d.roster.find((x) => x.member === id && x.subject === s)?.seen;
+    const msgs = d.messages.filter((x) => x.subject === s && !x.removed);
     const list = msgs
       .filter((x) => x.body.toLowerCase().includes(search.toLowerCase()))
       .sort((x, y) => Number(y.pinned) - Number(x.pinned));
@@ -1369,16 +1504,7 @@ export default function Page() {
         <section>
           {selector}
           <div className="row">
-            <b>
-              {
-                msgs.filter(
-                  (x) =>
-                    x.author !== id &&
-                    (!seen || Date.parse(x.at) > Date.parse(seen)),
-                ).length
-              }{" "}
-              unread
-            </b>
+            <b>{Number(d.unread ?? 0)} unread</b>
             {btn("Mark read", "seen")}
           </div>
           {staff && (
@@ -1433,7 +1559,7 @@ export default function Page() {
             aria-label="Search messages"
             placeholder="Search messages"
             value={search}
-            onChange={(e) => query(e.target.value)}
+            onChange={(e) => (setOffset(0), query(e.target.value))}
           />
           {list.length
             ? list.map((x) => (
@@ -1672,12 +1798,20 @@ export default function Page() {
     </section>
   );
   function management() {
+    const people = d.members.filter((x) =>
+      x.name.toLowerCase().includes(personFilter.toLowerCase()),
+    );
     return (
       admin && (
         <>
           {summary}
           <section>
             <h2>Institution</h2>
+            {form(
+              "zone",
+              "Reminder time zone",
+              field("zone", "IANA time zone", "text", org.timezone),
+            )}
             {form(
               "settings",
               "Update settings",
@@ -1733,11 +1867,21 @@ export default function Page() {
           </section>
           <section>
             <h2>People</h2>
+            <input
+              aria-label="Find a member"
+              placeholder="Find a member"
+              value={personFilter}
+              onChange={(e) => {
+                findPerson(e.target.value);
+                peoplePage(0);
+              }}
+            />
             {form(
               "member",
               "Approve verified account",
               <>
                 {field("email", "Verified email", "email")}
+                {!local && field("proof", "Applicant approval code")}
                 {field("name", "Full name")}
                 {select("role", "Role", ["student", "teacher", "admin"])}
                 {field("title", "Position", "text", "", true)}
@@ -1752,23 +1896,36 @@ export default function Page() {
                   select(
                     "id",
                     "Person",
-                    d.members.filter(
-                      (x) =>
-                        !d.roster.some(
-                          (y) => y.subject === s && y.member === x.id,
-                        ),
-                    ),
+                    people
+                      .slice(peopleOffset, peopleOffset + 50)
+                      .filter((x) => !enrolled.has(x.id)),
                   ),
                 )}
               </>
             )}
-            {d.members.map((x) => (
+            <div className="tabs">
+              <B
+                disabled={!peopleOffset}
+                variant="outline"
+                onClick={() => peoplePage(peopleOffset - 50)}
+              >
+                Previous members
+              </B>
+              <B
+                disabled={peopleOffset + 50 >= people.length}
+                variant="outline"
+                onClick={() => peoplePage(peopleOffset + 50)}
+              >
+                Next members
+              </B>
+            </div>
+            {people.slice(peopleOffset, peopleOffset + 50).map((x) => (
               <div className="row flex-wrap" key={x.id}>
                 <div className="grow">
                   {x.name}
                   <small>{x.title || x.role}</small>
                 </div>
-                {d.roster.some((y) => y.subject === s && y.member === x.id) &&
+                {enrolled.has(x.id) &&
                   btn("Remove from class", "remove", { id: x.id })}
                 {id !== x.id &&
                   btn(x.active ? "Suspend" : "Restore", "suspend", {
@@ -1853,7 +2010,7 @@ export default function Page() {
       >
         <Icon size={19} />
         {pages[i]}
-        {i === 2 && active.length > 0 && <em>{active.length}</em>}
+        {i === 2 && counts?.active > 0 && <em>{counts.active}</em>}
       </button>
     );
   }
@@ -1890,7 +2047,10 @@ export default function Page() {
       <aside className={menu ? "show" : ""}>
         {logo}
         <div className="school">
-          {org.logo?.startsWith("https://") ? (
+          {process.env.NEXT_PUBLIC_SUPABASE_URL &&
+          org.logo?.startsWith(
+            process.env.NEXT_PUBLIC_SUPABASE_URL + "/storage/v1/object/public/",
+          ) ? (
             <span
               className="schoolLogo"
               style={{
@@ -1977,7 +2137,12 @@ export default function Page() {
               })}
             </button>
           </header>
-          {content[page]()}
+          {db.screen.page === page ? (
+            content[page]()
+          ) : (
+            <div className="skeleton" />
+          )}{" "}
+          {[1, 2, 3, 7, 8].includes(page) && pager}
         </motion.div>
       </main>
       <nav className="bottom">{[0, 1, 2, 3, 9].map(link)}</nav>

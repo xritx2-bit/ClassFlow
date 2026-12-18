@@ -6,3 +6,6 @@ playwright-report
 node_modules
 .next
 .demo-v6
+.demo-v10
+.demo-v11
+.demo-v13

@@ -10,7 +10,9 @@
     "start": "next start",
     "lint": "eslint .",
     "check": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "scale": "node tests/scale.mjs",
+    "smoke": "playwright test -c playwright.production.ts"
   },
   "keywords": [],
   "author": "",
@@ -21,6 +23,7 @@
     "@supabase/supabase-js": "^2.120.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "file-type": "^21.3.4",
     "framer-motion": "^15.0.3",
     "geist": "^1.10.0",
     "lucide-react": "^1.94.0",

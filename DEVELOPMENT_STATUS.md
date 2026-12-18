@@ -15,3 +15,6 @@ Pending: all six phases and external validation.
 6. Final local checks passed on 18 December 2026. Added database constraints, approval and suspension coverage, an offline timetable, browser workflow tests, a production endpoint smoke test and setup documentation. See REVIEW.md for specific results, staging requirements, security gaps, scaling work and product limitations.
 
 Current status: ready for local fictional-data evaluation. Hosted verification and release approval remain open.
+
+## Production hardening follow-up
+Added migrations 007–013, mandatory staff TOTP claims and verified applicant approval, register concurrency checks, quarantined uploads and cleanup, per-device push jobs, institutional reminder time zones, monthly attendance counters, scoped read policies and paged reports and tasks. The local database, scale, lint, type, Chrome, build, production smoke and npm audit checks passed. See REVIEW.md for the scope and STAGING.md for live requirements. The local demo now starts a fresh .demo-v13 fixture. Prior local demo directories were left intact. No hosted connection, deployment or live notification was attempted.

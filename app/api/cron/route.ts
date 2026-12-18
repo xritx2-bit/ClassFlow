@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { sendNotification } from "web-push";
+import { dispatch } from "../../../lib/push.mjs";
 export async function GET(req: Request) {
   const env = process.env;
   if (
@@ -12,59 +13,49 @@ export async function GET(req: Request) {
     env.SUPABASE_SERVICE_ROLE_KEY!,
     { auth: { persistSession: false } },
   );
-  await db.rpc("deliver").throwOnError();
-  if (!env.VAPID_PRIVATE_KEY) return Response.json({ push: false });
-  const { data } = await db
-    .from("alerts")
-    .select("id,member,members!inner(active)")
-    .eq("members.active", true)
-    .eq("sent", false)
-    .gte("at", new Date(Date.now() - 86400000).toISOString())
-    .order("id")
-    .limit(100)
-    .throwOnError();
-  for (const row of data) {
-    const { data: pref } = await db
-      .from("preferences")
-      .select("push")
-      .eq("member", row.member)
-      .maybeSingle()
-      .throwOnError();
-    let ok = true;
-    if (pref?.push) {
-      const { data: devices } = await db
-        .from("devices")
-        .select("*")
-        .eq("member", row.member)
-        .throwOnError();
-      for (const d of devices) {
-        if (
-          !/^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)?push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)\//.test(
-            d.endpoint,
-          )
-        )
-          continue;
-        try {
-          await sendNotification(d, JSON.stringify({ tag: String(row.id) }), {
-            vapidDetails: {
-              subject: env.VAPID_CONTACT!,
-              publicKey: env.NEXT_PUBLIC_VAPID_KEY!,
-              privateKey: env.VAPID_PRIVATE_KEY,
-            },
-          });
-        } catch (e) {
-          if ([404, 410].includes((e as { statusCode: number }).statusCode))
-            await db.from("devices").delete().eq("endpoint", d.endpoint);
-          else ok = false;
-        }
-      }
-    }
-    if (ok)
-      await db
-        .from("alerts")
-        .update({ sent: true })
-        .eq("id", row.id)
-        .throwOnError();
+  const rpc = async (name: string, args = {}) =>
+    (await db.rpc(name, args).throwOnError()).data;
+  await rpc("deliver");
+  const paths = await rpc("collect_uploads");
+  if (paths.length) {
+    const result = await db.storage.from("academic").remove(paths);
+    if (result.error) throw Error("Storage cleanup failed");
+    await rpc("forget_uploads", { paths });
   }
-  return Response.json({ processed: data.length });
+  const {
+    VAPID_PRIVATE_KEY: privateKey,
+    VAPID_CONTACT: subject,
+    NEXT_PUBLIC_VAPID_KEY: publicKey,
+  } = env;
+  if (!privateKey || !subject || !publicKey)
+    return Response.json({ push: false });
+  let processed = 0;
+  const start = Date.now();
+  do {
+    const batch = await rpc("claim_push");
+    if (!batch.length) break;
+    processed += batch.length;
+    await Promise.all(
+      Array.from({ length: 6 }, async () => {
+        while (batch.length) {
+          const item = batch.pop();
+          const outcome = await dispatch(
+            item,
+            (sub: Parameters<typeof sendNotification>[0], payload: string) =>
+              sendNotification(sub, payload, {
+                timeout: 5000,
+                TTL: 3600,
+                vapidDetails: { subject, publicKey, privateKey },
+              }),
+          );
+          await rpc("finish_push", {
+            job: item.job,
+            token: item.token,
+            outcome,
+          });
+        }
+      }),
+    );
+  } while (Date.now() - start < 20000 && processed < 480);
+  return Response.json({ processed, ...(await rpc("push_health")) });
 }

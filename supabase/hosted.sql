@@ -1,4 +1,2 @@
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('academic','academic',false,10485760,array['application/pdf','image/png','image/jpeg','application/vnd.openxmlformats-officedocument.presentationml.presentation','application/vnd.openxmlformats-officedocument.wordprocessingml.document']);
-create policy academic_upload on storage.objects for insert to authenticated with check(bucket_id='academic' and split_part(name,'/',1)=public.whoami()::text and name ~ '^[0-9]+/(tasks|submissions|messages|materials|notices)/[a-f0-9-]{36}\.(pdf|pptx|docx|png|jpg)$');
-create policy academic_download on storage.objects for select to authenticated using(bucket_id='academic' and public.file_visible(name));
 alter publication supabase_realtime add table public.messages,public.alerts,public.events,public.notices,public.tasks,public.records;

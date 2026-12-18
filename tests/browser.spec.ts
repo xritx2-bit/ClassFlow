@@ -111,3 +111,58 @@ test("opt-in offline timetable and sign-out cleanup", async ({
     await page.evaluate(() => localStorage.getItem("classTimes")),
   ).toBeNull();
 });
+
+test("attendance report remains complete across history pages", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByText("Student ·").first().click();
+  await page
+    .locator("aside nav button")
+    .filter({ hasText: "Attendance" })
+    .click();
+  await expect(page.getByText(/68 attended of 80/)).toBeVisible();
+  await page.getByRole("button", { name: "Older", exact: true }).click();
+  await expect(page.getByText("Page 2", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Older", exact: true }),
+  ).toBeDisabled();
+  await expect(page.getByText(/68 attended of 80/)).toBeVisible();
+  await expect(
+    page.locator("summary").filter({ hasText: "Request correction" }),
+  ).toHaveCount(30);
+});
+test("register persists across pages and official notice can be acknowledged", async ({
+  browser,
+}) => {
+  const t = await browser.newPage();
+  await t.goto("/");
+  await t.getByText("Teacher ·").first().click();
+  await t.getByRole("button", { name: "Mark attendance" }).click();
+  await t.getByLabel("Avery Chen").selectOption("Late");
+  const completed = t.waitForResponse(
+    async (response) =>
+      response.url().endsWith("/api/demo") &&
+      response.request().postDataJSON()?.a === "mark",
+  );
+  await t.getByRole("button", { name: "Save attendance" }).click();
+  expect((await completed).ok()).toBeTruthy();
+  await t.reload();
+  await t.getByRole("button", { name: "Mark attendance" }).click();
+  await expect(t.getByLabel("Avery Chen")).toHaveValue("Late");
+  await t.close();
+  const student = await browser.newPage();
+  await student.goto("/");
+  await student.getByText("Student ·").first().click();
+  await student
+    .locator("aside nav button")
+    .filter({ hasText: "Official notices" })
+    .click();
+  await student
+    .getByRole("button", { name: "Acknowledge", exact: true })
+    .click();
+  await expect(
+    student.getByText("Acknowledged", { exact: true }),
+  ).toBeVisible();
+  await student.close();
+});
