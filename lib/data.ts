@@ -152,7 +152,7 @@ export async function request(
       body: JSON.stringify({ user, f, a, p }),
     });
     const result = await res.json();
-    if (result.error) throw Error(result.error);
+    if (result?.error) throw Error(result.error);
     return result;
   }
   if (!client) throw Error("Configure Supabase first.");

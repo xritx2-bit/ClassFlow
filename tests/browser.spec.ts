@@ -84,6 +84,29 @@ test("teacher creates a task, student completes privately then submits and recei
   await s.locator("aside nav button").filter({ hasText: "Tasks" }).click();
   await s.getByRole("button", { name: "Graded", exact: true }).click();
   await expect(item.getByText("Score 9 · Good work")).toBeVisible();
+  await item.getByText("Add or view skills").click();
+  await item.getByLabel("Skills demonstrated").fill("Data analysis");
+  await item.getByText("Send for review").click();
+  await expect(item.getByText("Sent for teacher review.")).toBeVisible();
+  await review.getByText("Review skills").click();
+  await expect(review.getByLabel("Skills demonstrated")).toHaveValue(
+    "Data analysis",
+  );
+  await review.getByText("Verify skills").click();
+  await expect(review.getByText("Verified · Data analysis")).toBeVisible();
+  await s.getByLabel("Profile", { exact: true }).click();
+  await s.getByText("Create link and QR code").click();
+  const proof = await browser.newPage();
+  await proof.goto(await s.getByLabel("Verification link").inputValue());
+  await expect(proof.getByText("Data analysis")).toBeVisible();
+  // Reopen the profile to check that the link survived a new session view.
+  await s.reload();
+  await s.getByLabel("Profile", { exact: true }).click();
+  await s.getByText("Revoke link").click();
+  await expect(s.getByText("Create link and QR code")).toBeVisible();
+  await proof.reload();
+  await expect(proof.getByText(/invalid or no longer shared/)).toBeVisible();
+  await proof.close();
   await t.close();
   await s.close();
 });

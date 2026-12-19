@@ -33,6 +33,34 @@ assert.equal((await sql(1, "select * from submissions")).length, 0);
 await academic(1, "submit", { id: 1, body: "Answer" });
 await academic(2, "grade", { id: 1, score: 8 });
 assert.equal((await sql(1, "select * from grades")).length, 1);
+const skills = async (u, a, p = { id: 1 }) =>
+  (await sql(u, "select portfolio($1,$2) result", a, JSON.stringify(p)))[0]
+    .result;
+const checkProof = async (token) =>
+  (await db.query("select verify_skill($1) result", [token])).rows[0].result;
+await skills(1, "propose", { id: 1, skills: "SQL" });
+assert.equal((await skills(2, "read")).proposal, "SQL");
+await assert.rejects(skills(1, "share"));
+await assert.rejects(skills(4, "read"));
+await assert.rejects(skills(1, "verify", { id: 1, skills: "SQL" }));
+assert.equal(await skills(1, "analyze"), "Answer");
+await assert.rejects(skills(1, "analyze"));
+await skills(2, "verify", { id: 1, skills: "SQL" });
+assert.equal((await skills(1, "list"))[0].skills, "SQL");
+await assert.rejects(skills(4, "share"));
+const { token } = await skills(1, "share");
+assert.equal((await skills(2, "read")).token, null);
+assert.deepEqual(Object.keys(await checkProof(token)).sort(), [
+  "date",
+  "institution",
+  "skills",
+]);
+await skills(1, "hide");
+assert.equal(await checkProof(token), null);
+const second = await skills(1, "share");
+await skills(2, "withdraw");
+assert.equal(await checkProof(second.token), null);
+console.log("Portfolio review, sharing and withdrawal passed");
 const { stats } = await import("../lib/stats.mjs");
 assert.equal(stats(["Present", "Absent", "Excused", "Cancelled"], 75).need, 2);
 assert.equal(stats([], 75).pct, null);

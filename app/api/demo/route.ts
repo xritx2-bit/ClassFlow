@@ -1,7 +1,7 @@
 import { open, run } from "../../../tests/db.mjs";
 import { tables, selected, order, columns, Data } from "../../../lib/data";
 const state = globalThis as typeof globalThis & {
-  demoV13?: ReturnType<typeof open>;
+  demoV14?: ReturnType<typeof open>;
 };
 export async function POST(req: Request) {
   if (
@@ -14,9 +14,19 @@ export async function POST(req: Request) {
   try {
     const { user, f, a, p } = await req.json();
     if (![1, 2, 3, 4, 5].includes(user)) throw Error("Select an account");
-    const db = await (state.demoV13 ??= open(
+    const db = await (state.demoV14 ??= open(
       process.env.CLASSFLOW_TEST === "1" ? undefined : ".demo-v13",
     ));
+    if (f === "portfolio" || f === "verify_skill") {
+      const rows =
+        f === "portfolio"
+          ? await run(db, user, "select portfolio($1,$2) r", [
+              a,
+              JSON.stringify(p),
+            ] as never)
+          : await run(db, user, "select verify_skill($1) r", [p.code] as never);
+      return Response.json(rows[0].r);
+    }
     if (f === "workload" || f === "attendance_report" || f === "activity") {
       const rows = await run(db, user, "select " + f + "($1) r", [
         JSON.stringify(p),

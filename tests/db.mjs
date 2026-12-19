@@ -17,6 +17,10 @@ export async function open(path) {
       ].join(";\n"),
     );
   }
+  if (!(await db.query("select to_regclass('cf.skills') t")).rows[0].t)
+    await db.exec(
+      fs.readFileSync("supabase/migrations/014_skills.sql", "utf8"),
+    );
   return db;
 }
 export function run(db, user, q, args = []) {

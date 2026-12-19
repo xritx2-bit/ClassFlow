@@ -68,3 +68,13 @@ Use an unconfigured demo checkout and stop any running Next development process 
     npm audit
 
 The smoke suite requires a completed, unconfigured local build and Chrome. The browser suite writes screenshots to test-results. Keep them out of version control. Use npm start to exercise a configured production build. Production mode never exposes the demo switcher.
+
+## Verified skill portfolio (RP-4)
+
+Apply supabase/migrations/014_skills.sql after 013 in hosted environments. The local demo upgrades its existing database automatically.
+
+1. In Tasks, open a submitted or graded assignment. Choose Add or view skills, enter skill names and send for review.
+2. A teacher assigned to the subject opens Review skills under the submission, checks the evidence, edits the names and verifies them. The reviewer can withdraw approval.
+3. In Profile, the student can create and revoke a separate link and QR code per verified assignment. Anyone with that link sees the institution, review date and approved skill names. The link does not identify the holder. A change to verification invalidates the old link. A localhost QR link only works on that computer.
+
+Manual review works without an AI provider. For optional text suggestions configure GEMINI_API_KEY and GEMINI_MODEL (a bare Gemini model ID supporting JSON output) on the server with Supabase configured. Set provider quotas before enabling this in a school. A student explicitly requests analysis of up to 3,000 characters of their submission. Files are excluded. One attempt per submission, including failed attempts. Students review suggestions before sending to a teacher. The local demo makes no Gemini calls.

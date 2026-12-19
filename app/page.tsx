@@ -39,6 +39,7 @@ import {
   Plus,
 } from "lucide-react";
 import { Button as B } from "../components/ui/button";
+import { Skills, Portfolio } from "../components/skills";
 import { client, local, request, report, Screen, Data, Row } from "../lib/data";
 import { fromCounts } from "../lib/stats.mjs";
 const pages = [
@@ -897,6 +898,14 @@ export default function Page() {
                   </strong>
                   <p>{y.body}</p>
                   {attachment(y)}
+                  {me.role !== "admin" && (
+                    <Skills
+                      teacher={staff}
+                      user={user}
+                      id={y.id}
+                      text={!!y.body}
+                    />
+                  )}
                   {grade(y.id) && (
                     <p>
                       Score {grade(y.id)?.score} · {grade(y.id)?.feedback}
@@ -1957,6 +1966,7 @@ export default function Page() {
         {me.title || me.role} · {org.name}
       </p>
       <p>Attendance requirement · {target}%</p>
+      {!staff && <Portfolio user={user} />}
       <article>
         <h3>Offline class times</h3>
         <p>
